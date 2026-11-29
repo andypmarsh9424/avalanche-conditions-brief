@@ -37,6 +37,8 @@ begin_date = get_l7d()
 end_date = get_l1d()
 
 error_log_api = []
+last_value_date = []
+missing_data = []
 
 # 4. API Requests
 url = 'https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data'
@@ -50,16 +52,24 @@ try:
     response = requests.get(url, params=payload, timeout=10)
     response.raise_for_status()
     api_response = response.json()
-    response_date = api_response[0]['data'][0]['values'][-1]['date']
-    if date_match(response_date) == False:
-        error_log_api.append({"reason": "date returned does not match expected value"})
-        print(error_log_api)
-    else:
-        print(api_response)
+    for station in api_response:
+        if len(station['data'][0]['values']) == 0:
+            missing_data.append({'stationTriplet': station['stationTriplet'], 'reason': 'no data provided for trailing 7 days'})
+        else:
+            last_value_date.append({"stationTriplet":station['stationTriplet'], "latestDate": station['data'][0]['values'][-1]['date']})
+    for record in last_value_date:
+        if not date_match(record['latestDate']):
+            error_log_api.append({"reason": "latest returned date does not match expected", "station": record['stationTriplet'], "returned": record['latestDate'], "expected": str(get_l1d())})
+
 except requests.exceptions.Timeout:
     print("timeout")
 except requests.exceptions.RequestException as e:
     print(e)
+
+print(len(last_value_date))
+print(len(error_log_api))
+print(len(missing_data))
+
 
 
 
