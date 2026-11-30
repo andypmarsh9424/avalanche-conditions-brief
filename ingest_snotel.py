@@ -41,6 +41,7 @@ error_log_api = []
 vetted_response = []
 missing_data = []
 exceptions_log = []
+run_time = datetime.now().strftime('%Y-%m-%d_%H%M%S')
 
 # 4. API Requests
 url = 'https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data'
@@ -53,7 +54,6 @@ payload = {'stationTriplets': ",".join(triplets),
 try:
     response = requests.get(url, params=payload, timeout=10)
     response.raise_for_status()
-    run_time = datetime.now().strftime('%Y-%m-%d_%H%M%S')
     api_response = response.json()
     # Write api response in json format
     os.makedirs('data/raw/snotel', exist_ok=True)
