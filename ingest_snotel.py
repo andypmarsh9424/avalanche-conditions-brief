@@ -37,13 +37,13 @@ begin_date = get_l7d()
 end_date = get_l1d()
 
 error_log_api = []
-last_value_date = []
+vetted_response = []
 missing_data = []
 
 # 4. API Requests
 url = 'https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data'
 payload = {'stationTriplets': ",".join(triplets),
-           'elements': 'WTEQ',
+           'elements': ['WTEQ', 'SNWD', 'PREC', 'PRCPSA', 'TMAX', 'TMIN'],
            'beginDate': begin_date,
            'endDate': end_date
            }
@@ -53,22 +53,28 @@ try:
     response.raise_for_status()
     api_response = response.json()
     for station in api_response:
-        if len(station['data'][0]['values']) == 0:
-            missing_data.append({'stationTriplet': station['stationTriplet'], 'reason': 'no data provided for trailing 7 days'})
-        else:
-            last_value_date.append({"stationTriplet":station['stationTriplet'], "latestDate": station['data'][0]['values'][-1]['date']})
-    for record in last_value_date:
-        if not date_match(record['latestDate']):
-            error_log_api.append({"reason": "latest returned date does not match expected", "station": record['stationTriplet'], "returned": record['latestDate'], "expected": str(get_l1d())})
+        for element in station['data']:
+            code = element['stationElement']['elementCode']
+            value = element['values']
+            if len(value) == 0:
+                missing_data.append({'stationTriplet': station['stationTriplet'], "code": code, 'reason': 'no data provided for trailing 7 days'})
+            else:
+                latest_date = value[-1]['date']
+                if date_match(latest_date) == False:
+                    error_log_api.append({"code": code, "stationTriplet": station['stationTriplet'],
+                                          "reason": "latest available data for this element does not match expected",
+                                          "returned": latest_date, "expected": str(get_l1d())})
+                else:
+                    vetted_response.append({"stationTriplet": station['stationTriplet'], "code": code, "values": value})
 
 except requests.exceptions.Timeout:
     print("timeout")
 except requests.exceptions.RequestException as e:
     print(e)
 
-print(len(last_value_date))
-print(len(error_log_api))
-print(len(missing_data))
+print(vetted_response)
+print(error_log_api)
+print(missing_data)
 
 
 
