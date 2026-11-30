@@ -2,6 +2,7 @@ import csv
 import requests
 from datetime import date, timedelta, datetime
 import json
+import os
 
 def build_triplets(station_id, state="CO", network="SNTL"):
     return f"{station_id}:{state}:{network}"
@@ -39,6 +40,7 @@ end_date = get_l1d()
 error_log_api = []
 vetted_response = []
 missing_data = []
+exceptions_log = []
 
 # 4. API Requests
 url = 'https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data'
@@ -51,7 +53,12 @@ payload = {'stationTriplets': ",".join(triplets),
 try:
     response = requests.get(url, params=payload, timeout=10)
     response.raise_for_status()
+    run_time = datetime.now().strftime('%Y-%m-%d_%H%M%S')
     api_response = response.json()
+    # Write api response in json format
+    os.makedirs('data/raw/snotel', exist_ok=True)
+    with open(f'data/raw/snotel/snotel_response_{run_time}.json', 'w') as f:
+        json.dump(api_response, f, indent=2)
     for station in api_response:
         for element in station['data']:
             code = element['stationElement']['elementCode']
@@ -68,13 +75,14 @@ try:
                     vetted_response.append({"stationTriplet": station['stationTriplet'], "code": code, "values": value})
 
 except requests.exceptions.Timeout:
-    print("timeout")
+    exceptions_log.append({"reason": "response timed out"})
 except requests.exceptions.RequestException as e:
-    print(e)
+    exceptions_log.append({"reason": f"error encountered: {e}"})
 
 print(vetted_response)
 print(error_log_api)
 print(missing_data)
+print(exceptions_log)
 
 
 
