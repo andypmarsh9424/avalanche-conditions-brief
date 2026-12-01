@@ -4,6 +4,23 @@ from datetime import date, timedelta, datetime
 import json
 import os
 
+# File path
+raw_dir = 'data/raw/snotel'
+log_dir = 'logs/snotel'
+
+def save_json(data, folder, prefix, run_time):
+    os.makedirs(folder, exist_ok=True)
+    path = f"{folder}/{prefix}_{run_time}.json"
+    with open(path, 'w') as f:
+        json.dump(data, f, indent=2)
+    return path
+
+def log_status(list1, list2, list3):
+    if len(list1) == 0 and len(list2) == 0 and len(list3) == 0:
+        return "SUCCESS"
+    else:
+        return "ERROR"
+
 def build_triplets(station_id, state="CO", network="SNTL"):
     return f"{station_id}:{state}:{network}"
 
@@ -51,38 +68,62 @@ payload = {'stationTriplets': ",".join(triplets),
            'endDate': end_date
            }
 
+sent_station_count = len(triplets)
+sent_element_count = len(payload['elements'])
+expected = sent_station_count * sent_element_count
+raw_path = None
+vetted_count = None
+missing_count = None
+stale_count = None
 try:
     response = requests.get(url, params=payload, timeout=10)
     response.raise_for_status()
     api_response = response.json()
     # Write api response in json format
-    os.makedirs('data/raw/snotel', exist_ok=True)
-    with open(f'data/raw/snotel/snotel_response_{run_time}.json', 'w') as f:
-        json.dump(api_response, f, indent=2)
+    raw_path = save_json(api_response, raw_dir, 'snotel_response', run_time)
     for station in api_response:
         for element in station['data']:
             code = element['stationElement']['elementCode']
             value = element['values']
             if len(value) == 0:
                 missing_data.append({'stationTriplet': station['stationTriplet'], "code": code, 'reason': 'no data provided for trailing 7 days'})
+
             else:
                 latest_date = value[-1]['date']
                 if date_match(latest_date) == False:
                     error_log_api.append({"code": code, "stationTriplet": station['stationTriplet'],
                                           "reason": "latest available data for this element does not match expected",
                                           "returned": latest_date, "expected": str(get_l1d())})
+
                 else:
                     vetted_response.append({"stationTriplet": station['stationTriplet'], "code": code, "values": value})
+
+    stale_count = len(error_log_api)
+    missing_count = len(missing_data)
+    vetted_count = len(vetted_response)
 
 except requests.exceptions.Timeout:
     exceptions_log.append({"reason": "response timed out"})
 except requests.exceptions.RequestException as e:
     exceptions_log.append({"reason": f"error encountered: {e}"})
 
-print(vetted_response)
-print(error_log_api)
-print(missing_data)
-print(exceptions_log)
+
+# Write logs
+status = log_status(error_log_api, missing_data,exceptions_log)
+run_logs = {
+    "run_time": run_time,
+    "status": status,
+    "expected": expected,
+    "vetted": vetted_count,
+    "stale": stale_count,
+    "missing": missing_count,
+    "stale_entries": error_log_api,
+    "missing_entries": missing_data,
+    "exceptions": exceptions_log,
+    "raw_path": raw_path
+}
+
+log_path = save_json(run_logs,log_dir, 'ingest_snotel',run_time)
 
 
 
