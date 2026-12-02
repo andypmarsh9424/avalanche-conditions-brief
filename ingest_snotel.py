@@ -10,7 +10,7 @@ log_dir = 'logs/snotel'
 output_dir = 'data/vetted/snotel'
 
 # Fieldnames
-csv_fields = ['station_triplet', 'element_code', 'date', 'value', 'status']
+csv_fields = ['station_triplet', 'element_code', 'date', 'value', 'status', 'run_time']
 
 def save_json(data, folder, prefix, run_time):
     os.makedirs(folder, exist_ok=True)
@@ -28,7 +28,7 @@ def write_csv(rows, folder, prefix, run_time,fieldnames):
         writer.writerows(rows)
     return path
 
-def flatten_readings(data, look_up):
+def flatten_readings(data, look_up, run_time):
     output = []
     for station in data:
         for element in station['data']:
@@ -39,7 +39,7 @@ def flatten_readings(data, look_up):
                 date = reading['date']
                 value = reading['value']
                 status = look_up[key]
-                output.append({"station_triplet": triplet, "element_code": code, "date": date, "value": value, "status": status})
+                output.append({"station_triplet": triplet, "element_code": code, "date": date, "value": value, "status": status, "run_time": run_time})
     return output
 
 def log_status(list1, list2, list3):
@@ -134,13 +134,17 @@ try:
     missing_count = len(missing_data)
 
     # Write CSV within try block
-    output_response = flatten_readings(api_response, look_up)
+    output_response = flatten_readings(api_response, look_up, run_time)
     vetted_path = write_csv(output_response, output_dir, "snotel_readings", run_time, csv_fields)
 
 except requests.exceptions.Timeout:
     exceptions_log.append({"reason": "response timed out"})
 except requests.exceptions.RequestException as e:
     exceptions_log.append({"reason": f"error encountered: {e}"})
+except KeyError as e:
+    exceptions_log.append({"reason": f"KeyError: {e}"})
+except OSError as e:
+    exceptions_log.append({"reason": f"OSError: {e}"})
 
 
 
