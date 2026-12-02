@@ -42,11 +42,9 @@ def flatten_readings(data, look_up, run_time):
                 output.append({"station_triplet": triplet, "element_code": code, "date": date, "value": value, "status": status, "run_time": run_time})
     return output
 
-def log_status(list1, list2, list3):
-    if len(list1) == 0 and len(list2) == 0 and len(list3) == 0:
-        return "SUCCESS"
-    else:
-        return "ERROR"
+def log_status(stale_list, missing_data_list, exceptions_list):
+    return "SUCCESS" if not any([stale_list, missing_data_list, exceptions_list]) else "ERROR"
+
 
 def build_triplets(station_id, state="CO", network="SNTL"):
     return f"{station_id}:{state}:{network}"
@@ -58,18 +56,13 @@ def get_l1d():
     return date.today() - timedelta(days=1)
 
 def date_match(response_date):
-    check_date = date.today() - timedelta(days=1)
-    if str(response_date) == str(check_date):
-        return True
-    else:
-        return False
+    check_date = get_l1d()
+    return str(response_date) == str(check_date)
 
 # 1. Read in stations.csv
 with open('stations.csv', newline='') as csvfile:
     reader = csv.DictReader(csvfile)
-    stations = []
-    for index, row in enumerate(reader, start=2):
-        stations.append(row)
+    stations = [row for row in reader]
 
 # 2. Build Triplets
 triplets = [
@@ -120,7 +113,7 @@ try:
                 missing_data.append({'stationTriplet': station['stationTriplet'], "code": code, 'reason': 'no data provided for trailing 7 days'})
             else:
                 latest_date = value[-1]['date']
-                if date_match(latest_date) == False:
+                if not date_match(latest_date):
                     error_log_api.append({"code": code, "stationTriplet": station['stationTriplet'],
                                           "reason": "latest available data for this element does not match expected",
                                           "returned": latest_date, "expected": str(get_l1d())})
@@ -142,11 +135,9 @@ except requests.exceptions.Timeout:
 except requests.exceptions.RequestException as e:
     exceptions_log.append({"reason": f"error encountered: {e}"})
 except KeyError as e:
-    exceptions_log.append({"reason": f"KeyError: {e}"})
+    exceptions_log.append({"reason": f"{type(e).__name__}: {e}"})
 except OSError as e:
-    exceptions_log.append({"reason": f"OSError: {e}"})
-
-
+    exceptions_log.append({"reason": f"{type(e).__name__}: {e}"})
 
 # Write logs
 status = log_status(error_log_api, missing_data,exceptions_log)
@@ -165,9 +156,4 @@ run_logs = {
 }
 
 log_path = save_json(run_logs,log_dir, 'ingest_snotel',run_time)
-
-
-
-
-
-
+print(f"RUN STATUS: {status} | LOG PATH: {log_path} | VETTED: {vetted_count} | STALE: {stale_count} | MISSING: {missing_count}")
