@@ -3,6 +3,14 @@ import requests
 from datetime import datetime as dt
 import json
 import os
+
+def save_json(data, folder, prefix, run_time):
+    os.makedirs(folder, exist_ok=True)
+    path = f"{folder}/{prefix}_{run_time}.json"
+    with open(path, 'w') as f:
+        json.dump(data, f, indent=2)
+    return path
+
 def is_digit(seed_id):
     return seed_id.isdigit()
 
@@ -26,6 +34,9 @@ def log_status(api_errors, seed_id_errors):
 # Check stations returned matches stations sent
 # Write stations.csv
 # Write logs
+
+raw_dir = 'data/raw/stations'
+log_dir = 'logs/stations'
 
 # 1. Read in stations_seed.csv
 with open('stations_seed.csv', newline='') as csvfile:
@@ -62,18 +73,21 @@ payload = {"stationTriplets": ",".join(triplets)}
 
 error_log_api = []
 station_id_misaligned = []
+run_time = dt.now().strftime('%Y-%m-%d_%H%M%S')
 
 
-# Default values for values in log.json if timeout error occurs
+# Default values for values
 response_check = None
 rows_written = 0
 csv_written = False
+raw_path = None
 
 try:
     response = requests.get(url, params=payload, timeout=10)
     response.raise_for_status()
     # Check stations returned matches stations sent
     api_response = response.json()
+    raw_path=save_json(api_response, raw_dir, 'snotel_stations', run_time)
     response_check =len(api_response)
     if response_check == 0:
         # log if API provides no stations
@@ -123,10 +137,11 @@ except requests.exceptions.Timeout:
     error_log_api.append({"reason": "Request timed out"})
 except requests.exceptions.RequestException as e:
     error_log_api.append({"reason": "request failed", "detail": str(e)})
+except OSError as e:
+    error_log_api.append({"reason": f"{type(e).__name__}: {e}"})
 
 # Write logs
 status = log_status(len(error_log_api), len(error_log_stations_id))
-run_time = dt.now().strftime('%Y-%m-%d_%H%M%S')
 run_logs = {
     "timestamp": run_time,
     "status": status,
@@ -137,11 +152,10 @@ run_logs = {
     "csv_written": csv_written,
     "errors_api": error_log_api,
     "errors_seed": error_log_stations_id,
-    "missing_ids": station_id_misaligned
+    "missing_ids": station_id_misaligned,
+    "raw_path": raw_path
 }
 
-os.makedirs('logs', exist_ok=True)
-with open(f"logs/build_stations_{run_time}.json", 'w') as f:
-    json.dump(run_logs, f, indent=2)
+log_path = save_json(run_logs, log_dir, 'build_stations', run_time)
 
-print(f"{status}: log written to logs/build_stations_{run_time}.json")
+print(f"{status}: log written to {log_path}")
