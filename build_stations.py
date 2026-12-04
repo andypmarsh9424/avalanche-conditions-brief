@@ -115,7 +115,7 @@ try:
         station_dict = {
             "station_name": station['name'],
             "station_id": look_up[station['stationId']]['station_id'],
-            "elevation_ft": station['elevation'],
+            "elevation_ft": round(station['elevation']),
             "latitude": station['latitude'],
             "longitude": station['longitude'],
             "county": station['countyName'],
