@@ -47,7 +47,7 @@ def main():
     stations = read_stations('stations.csv')
     for wy, begin, end in build_wy(LAST_COMPLETE_WY, LOOK_BACK_YEARS)[:1]:
         days_in_year = days_in_wy(wy)
-        for station in stations[:1]:
+        for station in stations:
             sleep(1)
             triplet = build_triplet(station['station_id'])
             file_id = triplet.replace(":","_")
