@@ -1,24 +1,18 @@
 '''
 1. Build water year function
 '''
-from datetime import datetime
+from datetime import date
 import csv
 from pathlib import Path
 
 DRY_RUN = True
 BACKFILL_DIR = Path("data/raw/snotel/backfill")
-
-def format_api_date(date_str):
-    # SNOTEL API requires 'yyyy-MM-dd HH:mm' or 'MM/dd/yyyy HH:mm' format
-    formatted_year = datetime.fromisoformat(date_str).strftime("%m/%d/%Y %H:%M")
-    return formatted_year
+LAST_COMPLETE_WY = 2026
+LOOK_BACK_YEARS = 10
 
 def create_water_year(wy):
-    year_start_date = '10-01'
-    year_end_date = '09-30'
-    start_year = wy - 1
-    begin = format_api_date(f"{start_year}-{year_start_date}")
-    end = format_api_date(f"{wy}-{year_end_date}")
+    begin = date(wy - 1, 10, 1)
+    end = date(wy, 9, 30)
     return wy, begin, end
 
 def build_wy(current_year: int, look_back_years: int):
@@ -39,10 +33,9 @@ def read_stations(data):
 def build_triplet(station_id, state='CO', station='SNTL'):
     return f"{station_id}:{state}:{station}"
 
-
 def main():
     stations = read_stations('stations.csv')
-    for (wy, begin, end) in build_wy(2026,10):
+    for wy, begin, end in build_wy(LAST_COMPLETE_WY, LOOK_BACK_YEARS):
         for station in stations:
             triplet = build_triplet(station['station_id'])
             file_id = triplet.replace(":","_")

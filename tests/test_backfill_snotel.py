@@ -1,9 +1,10 @@
 from backfill_snotel import create_water_year, build_wy
+from datetime import date
 
 
 def test_create_water_year():
     result = create_water_year(2016)
-    assert result == (2016, '10/01/2015 00:00', '09/30/2016 00:00')
+    assert result == (2016, date(2015, 10, 1), date(2016, 9, 30))
 
 
 def test_build_wy_length():

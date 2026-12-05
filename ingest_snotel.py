@@ -62,11 +62,13 @@ def date_match(response_date):
     return str(response_date) == str(check_date)
 
 def fetch_snotel(triplets, begindate, enddate):
+    str_begin = begindate.isoformat()
+    str_end = enddate.isoformat()
     payload = {
         "stationTriplets": ",".join(triplets),
         "elements": ELEMENTS,
-        "beginDate": begindate,
-        "endDate": enddate
+        "beginDate": str_begin,
+        "endDate": str_end
     }
     response = requests.get(AWDB_URL, params=payload, timeout=10)
     response.raise_for_status()
