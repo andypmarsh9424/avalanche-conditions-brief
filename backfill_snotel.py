@@ -15,6 +15,11 @@ def create_water_year(wy):
     end = date(wy, 9, 30)
     return wy, begin, end
 
+def days_in_wy(wy):
+    _, begin, end = create_water_year(wy)
+    delta = end - begin
+    return delta.days + 1 #add 1 to account for true length of time
+
 def build_wy(current_year: int, look_back_years: int):
     start_year = current_year - look_back_years
     end_year = current_year + 1 # Add 1 for range() to account for current year
@@ -36,6 +41,7 @@ def build_triplet(station_id, state='CO', station='SNTL'):
 def main():
     stations = read_stations('stations.csv')
     for wy, begin, end in build_wy(LAST_COMPLETE_WY, LOOK_BACK_YEARS):
+        days_in_year = days_in_wy(wy)
         for station in stations:
             triplet = build_triplet(station['station_id'])
             file_id = triplet.replace(":","_")
@@ -44,7 +50,8 @@ def main():
                 print("skip")
                 continue
             if DRY_RUN :
-                print(wy, begin, end, triplet, path)
+                print(wy, begin, end, triplet, path, days_in_year)
                 continue
+
 if __name__ == "__main__":
     main()

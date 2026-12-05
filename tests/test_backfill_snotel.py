@@ -1,4 +1,4 @@
-from backfill_snotel import create_water_year, build_wy
+from backfill_snotel import create_water_year, build_wy, days_in_wy
 from datetime import date
 
 
@@ -18,3 +18,11 @@ def test_build_wy_bounds():
     last_wy = water_years[-1][0]
     assert first_wy == 2016
     assert last_wy == 2026
+
+def test_days_in_wy():
+    non_leap_year = days_in_wy(2026)
+    leap_year = days_in_wy(2024)
+    century_non_leap = days_in_wy(2100)
+    assert non_leap_year == 365
+    assert leap_year == 366
+    assert century_non_leap == 365
