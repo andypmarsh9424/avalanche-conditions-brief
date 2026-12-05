@@ -3,9 +3,13 @@
 '''
 from datetime import date
 import csv
+import json
+from time import sleep
+import requests
 from pathlib import Path
+from ingest_snotel import fetch_snotel
 
-DRY_RUN = True
+DRY_RUN = False
 BACKFILL_DIR = Path("data/raw/snotel/backfill")
 LAST_COMPLETE_WY = 2026
 LOOK_BACK_YEARS = 10
@@ -39,19 +43,32 @@ def build_triplet(station_id, state='CO', station='SNTL'):
     return f"{station_id}:{state}:{station}"
 
 def main():
+    BACKFILL_DIR.mkdir(parents=True, exist_ok=True)
     stations = read_stations('stations.csv')
-    for wy, begin, end in build_wy(LAST_COMPLETE_WY, LOOK_BACK_YEARS):
+    for wy, begin, end in build_wy(LAST_COMPLETE_WY, LOOK_BACK_YEARS)[:1]:
         days_in_year = days_in_wy(wy)
-        for station in stations:
+        for station in stations[:1]:
+            sleep(1)
             triplet = build_triplet(station['station_id'])
             file_id = triplet.replace(":","_")
             path = BACKFILL_DIR / f"{file_id}_WY{wy}.json"
             if path.exists():
                 print("skip")
                 continue
-            if DRY_RUN :
+            if DRY_RUN:
                 print(wy, begin, end, triplet, path, days_in_year)
                 continue
+            try:
+                api_response = fetch_snotel([triplet], begin, end)
+            except requests.exceptions.RequestException as e:
+                print({"reason": f"error encountered: {e}, {triplet}, {wy}"})
+                continue
+            try:
+                with open(path, 'w') as f:
+                    json.dump(api_response, f, indent=2)
+            except OSError as e:
+                print({"reason": f"{type(e).__name__}: {e}"})
+                raise
 
 if __name__ == "__main__":
     main()
