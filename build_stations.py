@@ -14,7 +14,6 @@ def save_json(data, folder, prefix, run_time):
 def is_digit(seed_id):
     return seed_id.isdigit()
 
-
 def stripped_id(seed_id):
     return seed_id.strip()
 

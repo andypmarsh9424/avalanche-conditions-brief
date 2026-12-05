@@ -4,6 +4,9 @@ from datetime import date, timedelta, datetime
 import json
 import os
 
+AWDB_URL = 'https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data'
+ELEMENTS = ['WTEQ', 'SNWD', 'PREC', 'PRCPSA', 'TMAX', 'TMIN']
+
 # File path
 raw_dir = 'data/raw/snotel'
 log_dir = 'logs/snotel'
@@ -45,7 +48,6 @@ def flatten_readings(data, look_up, run_time):
 def log_status(stale_list, missing_data_list, exceptions_list):
     return "SUCCESS" if not any([stale_list, missing_data_list, exceptions_list]) else "ERROR"
 
-
 def build_triplets(station_id, state="CO", network="SNTL"):
     return f"{station_id}:{state}:{network}"
 
@@ -58,6 +60,17 @@ def get_l1d():
 def date_match(response_date):
     check_date = get_l1d()
     return str(response_date) == str(check_date)
+
+def fetch_snotel(triplets, begindate, enddate):
+    payload = {
+        "stationTriplets": ",".join(triplets),
+        "elements": ELEMENTS,
+        "beginDate": begindate,
+        "endDate": enddate
+    }
+    response = requests.get(AWDB_URL, params=payload, timeout=10)
+    response.raise_for_status()
+    return response.json()
 
 # 1. Read in stations.csv
 with open('stations.csv', newline='') as csvfile:
@@ -80,16 +93,9 @@ missing_data = []
 exceptions_log = []
 run_time = datetime.now().strftime('%Y-%m-%d_%H%M%S')
 
-# 4. API Requests
-url = 'https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/data'
-payload = {'stationTriplets': ",".join(triplets),
-           'elements': ['WTEQ', 'SNWD', 'PREC', 'PRCPSA', 'TMAX', 'TMIN'],
-           'beginDate': begin_date,
-           'endDate': end_date
-           }
 
 sent_station_count = len(triplets)
-sent_element_count = len(payload['elements'])
+sent_element_count = len(ELEMENTS)
 expected = sent_station_count * sent_element_count
 raw_path = None
 vetted_count = None
@@ -99,9 +105,7 @@ vetted_path = None
 look_up = {}
 
 try:
-    response = requests.get(url, params=payload, timeout=10)
-    response.raise_for_status()
-    api_response = response.json()
+    api_response = fetch_snotel(triplets, begin_date, end_date)
     # Write api response in json format
     raw_path = save_json(api_response, raw_dir, 'snotel_response', run_time)
     for station in api_response:
