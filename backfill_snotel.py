@@ -16,7 +16,7 @@ def create_water_year(wy):
     end = format_api_date(f"{wy}-{year_end_date}")
     return wy, begin, end
 
-def build_wy(current_year: int,look_back_years: int):
+def build_wy(current_year: int, look_back_years: int):
     start_year = current_year - look_back_years
     end_year = current_year + 1 # Add 1 for range() to account for current year
     water_years = []
@@ -26,7 +26,8 @@ def build_wy(current_year: int,look_back_years: int):
     return water_years
 
 
-print(build_wy(2026, 10))
+if __name__ == "__main__":
+    print(build_wy(2026, 10))
 
 
 
