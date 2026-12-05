@@ -45,7 +45,7 @@ def build_triplet(station_id, state='CO', station='SNTL'):
 def main():
     BACKFILL_DIR.mkdir(parents=True, exist_ok=True)
     stations = read_stations('stations.csv')
-    for wy, begin, end in build_wy(LAST_COMPLETE_WY, LOOK_BACK_YEARS)[:1]:
+    for wy, begin, end in build_wy(LAST_COMPLETE_WY, LOOK_BACK_YEARS):
         days_in_year = days_in_wy(wy)
         for station in stations:
             sleep(1)
