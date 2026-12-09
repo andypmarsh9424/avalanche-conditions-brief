@@ -1,5 +1,6 @@
-from backfill_snotel import create_water_year, build_wy, days_in_wy
+from backfill_snotel import create_water_year, build_wy, days_in_wy, check_file_coverage
 from datetime import date
+import json
 
 
 def test_create_water_year():
@@ -26,3 +27,27 @@ def test_days_in_wy():
     assert non_leap_year == 365
     assert leap_year == 366
     assert century_non_leap == 365
+
+
+def test_check_file_coverage(tmp_path):
+    test_path = tmp_path / "test.json"
+    test_list = [
+        {
+            "stationTriplet": "335:CO:SNTL",
+            "data": [
+                {
+                    "stationElement": {"elementCode": "PRCPSA"},
+                    "values": [
+                        {"date": "2016-10-01", "value": 0.0},
+                        {"date": "2016-10-02", "value": None},
+                        {"date": "2016-10-03"},
+                        {"date": "2016-10-04", "value": 4.2},
+                    ],
+                }
+            ],
+        }
+    ]
+    test_path.write_text(json.dumps(test_list))
+    test = check_file_coverage(test_path, 4, 2016)
+    assert test == [{"station": '335:CO:SNTL', "code": 'PRCPSA', "expected_days": 4, "returned": 2, "wy": 2016}]
+
