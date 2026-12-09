@@ -56,7 +56,7 @@ def check_file_coverage(path, expected_days, wy):
                     if entry.get('value') is not None:
                         readings += 1
                 backfill_coverage.append(
-                    {"station": station['stationTriplet'], "code": code, "expected_days": expected_days, "returned": readings, "WY": wy})
+                    {"station": station['stationTriplet'], "code": code, "expected_days": expected_days, "returned": readings, "wy": wy})
         return backfill_coverage
 
 def check_backfill_coverage(stations, water_years):
@@ -75,9 +75,9 @@ def check_backfill_coverage(stations, water_years):
 def check_below_100(coverages):
     below_100 = []
     for coverage in coverages:
-        gap = coverage['returned'] - coverage['expected_days']
-        if gap < 0:
-            below_100.append({"station": coverage['station'], "code": coverage['code'], "gap": gap, "WY": coverage['WY']})
+        missing_days = coverage['expected_days'] - coverage['returned']
+        if missing_days > 0:
+            below_100.append({"station": coverage['station'], "code": coverage['code'], "missing_days": missing_days, "wy": coverage['wy']})
     return below_100
 
 def build_file_helper(station, base_dir, wy):
@@ -86,16 +86,27 @@ def build_file_helper(station, base_dir, wy):
     path = base_dir / f"{file_id}_WY{wy}.json"
     return triplet, path
 
+def report_coverage(expected_files, backfill_coverage, missing_file, below_100):
+    returned_files = expected_files - len(missing_file)
+    missing_coverage = len(below_100)
+    elements_checked = len(backfill_coverage)
+    full_coverage = elements_checked - missing_coverage
+    print(f"{returned_files} of {expected_files} files present, {elements_checked} elements checked, {full_coverage} complete, {missing_coverage} with gaps")
+    for station in below_100:
+        print(f"{station['station']}, WY{station['wy']}, {station['code']}, {station['missing_days']} days")
+    for file in missing_file:
+        print(file)
+
 def main():
     BACKFILL_DIR.mkdir(parents=True, exist_ok=True)
     stations = read_stations('stations.csv')
     water_years = build_wy(LAST_COMPLETE_WY, LOOK_BACK_YEARS)
+    expected_files = len(stations) * len(water_years)
     for wy, begin, end in water_years:
         days_in_year = days_in_wy(wy)
         for station in stations:
             triplet, path = build_file_helper(station, BACKFILL_DIR, wy)
             if path.exists():
-                print("skip")
                 continue
             if DRY_RUN:
                 print(wy, begin, end, triplet, path, days_in_year)
@@ -113,11 +124,9 @@ def main():
                 print({"reason": f"{type(e).__name__}: {e}"})
                 raise
 
-    cov, miss = check_backfill_coverage(stations, water_years)
-    below_100_coverage = check_below_100(cov)
-    print(cov)
-    print(miss)
-    print(below_100_coverage)
+    backfill_coverage, missing_files = check_backfill_coverage(stations, water_years)
+    below_100 = check_below_100(backfill_coverage)
+    report_coverage(expected_files, backfill_coverage, missing_files, below_100)
 
 if __name__ == "__main__":
     main()
