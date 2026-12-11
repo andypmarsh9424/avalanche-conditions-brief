@@ -3,7 +3,7 @@
 2. Fetch SNOTEL data by WY, looping through station and elements
 3. Build coverage functions
 '''
-from datetime import date
+from datetime import date, timedelta
 import csv
 import json
 from time import sleep
@@ -15,6 +15,8 @@ DRY_RUN = False
 BACKFILL_DIR = Path("data/raw/snotel/backfill")
 LAST_COMPLETE_WY = 2026
 LOOK_BACK_YEARS = 10
+CURRENT_DIR = Path("data/raw/snotel/current")
+CURRENT_DAY = date.today() - timedelta(days=1) # Less one day to account for data lag
 
 def create_water_year(wy):
     begin = date(wy - 1, 10, 1)
@@ -34,6 +36,12 @@ def build_wy(current_year: int, look_back_years: int):
         wy_dates = create_water_year(year)
         water_years.append(wy_dates)
     return water_years
+
+def build_ytd_wy(current_day):
+    wy = current_day.year + 1 if current_day.month >= 10 else current_day.year
+    begin = date(wy - 1, 10, 1)
+    end = current_day
+    return wy, begin, end
 
 def read_stations(data):
     with open(data, newline='') as csvfile:
@@ -97,11 +105,32 @@ def report_coverage(expected_files, backfill_coverage, missing_file, below_100):
     for file in missing_file:
         print(file)
 
+def date_diff(begin, end):
+    delta = end - begin
+    return delta.days + 1 #add 1 to account for true length of time
+
+def fetch_and_save(triplet, wy, begin, end, path):
+    sleep(1)
+    try:
+        api_response = fetch_snotel([triplet], begin, end)
+    except requests.exceptions.RequestException as e:
+        print({"reason": f"error encountered: {e}, {triplet}, {wy}"})
+        return False
+    try:
+        with open(path, 'w') as f:
+            json.dump(api_response, f, indent=2)
+    except OSError as e:
+        print({"reason": f"{type(e).__name__}: {e}"})
+        raise
+    return True
+
 def main():
     BACKFILL_DIR.mkdir(parents=True, exist_ok=True)
+    CURRENT_DIR.mkdir(parents=True, exist_ok=True)
     stations = read_stations('stations.csv')
     water_years = build_wy(LAST_COMPLETE_WY, LOOK_BACK_YEARS)
     expected_files = len(stations) * len(water_years)
+    # Backfill loop
     for wy, begin, end in water_years:
         days_in_year = days_in_wy(wy)
         for station in stations:
@@ -111,22 +140,19 @@ def main():
             if DRY_RUN:
                 print(wy, begin, end, triplet, path, days_in_year)
                 continue
-            sleep(1)
-            try:
-                api_response = fetch_snotel([triplet], begin, end)
-            except requests.exceptions.RequestException as e:
-                print({"reason": f"error encountered: {e}, {triplet}, {wy}"})
-                continue
-            try:
-                with open(path, 'w') as f:
-                    json.dump(api_response, f, indent=2)
-            except OSError as e:
-                print({"reason": f"{type(e).__name__}: {e}"})
-                raise
-
+            fetch_and_save(triplet, wy, begin, end, path)
+    # Current WY loop
+    wy_ytd,begin_ytd, end_ytd = build_ytd_wy(CURRENT_DAY)
+    for station in stations:
+        triplet, path = build_file_helper(station, CURRENT_DIR, wy_ytd)
+        if DRY_RUN:
+            print(wy_ytd, begin_ytd, end_ytd, path)
+            continue
+        fetch_and_save(triplet, wy_ytd, begin_ytd, end_ytd, path)
     backfill_coverage, missing_files = check_backfill_coverage(stations, water_years)
     below_100 = check_below_100(backfill_coverage)
     report_coverage(expected_files, backfill_coverage, missing_files, below_100)
+
 
 if __name__ == "__main__":
     main()
