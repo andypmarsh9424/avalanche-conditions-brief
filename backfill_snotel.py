@@ -10,6 +10,8 @@ from time import sleep
 import requests
 from pathlib import Path
 from ingest_snotel import fetch_snotel, save_json
+import duckdb
+import pandas as pd
 
 DRY_RUN = False
 BACKFILL_DIR = Path("data/raw/snotel/backfill")
@@ -20,6 +22,7 @@ CURRENT_DAY = date.today() - timedelta(days=1) # Less one day to account for dat
 RUN_TIME = datetime.now().strftime('%Y-%m-%d_%H%M%S')
 LOG_DIR_BF = Path("logs/snotel/backfill")
 LOG_DIR_CY = Path("logs/snotel/current")
+DB_PATH = Path("data/avalanche.duckdb")
 
 def create_water_year(wy):
     begin = date(wy - 1, 10, 1)
@@ -107,6 +110,19 @@ def build_file_helper(station, base_dir, wy):
     path = base_dir / f"{file_id}_WY{wy}.json"
     return triplet, path
 
+def flatten_json(data, source, wy, fetched_at):
+    flat_json = []
+    for station in data:
+        station_id = station['stationTriplet']
+        for element in station['data']:
+            code = element['stationElement']['elementCode']
+            for reading in element['values']:
+                date_value = reading['date']
+                entry = reading.get('value')
+                flat_json.append({"station": station_id, "source": source, "fetched_at": fetched_at, "wy": wy, "code": code, "date": date_value, "reading": entry})
+    return flat_json
+
+
 def report_coverage(expected_files, backfill_coverage, missing_file, below_100):
     returned_files = expected_files - len(missing_file)
     missing_coverage = len(below_100)
@@ -117,6 +133,36 @@ def report_coverage(expected_files, backfill_coverage, missing_file, below_100):
         print(f"{station['station']}, WY{station['wy']}, {station['code']}, {station['missing_days']} days")
     for file in missing_file:
         print(file)
+
+def load_rows(stations, water_years, current_wy):
+    rows = []
+    for wy, _, _ in water_years:
+        for station in stations:
+            _, path = build_file_helper(station, BACKFILL_DIR, wy)
+            if not path.exists():
+                continue
+            with open(path) as f:
+                raw_data_bf = json.load(f)
+            fetched_at = datetime.fromtimestamp(path.stat().st_mtime).strftime('%Y-%m-%d_%H%M%S')
+            rows.extend(flatten_json(raw_data_bf, "backfill", wy, fetched_at))
+    for station in stations:
+        _, path = build_file_helper(station, CURRENT_DIR, current_wy)
+        if not path.exists():
+            continue
+        with open(path) as f:
+            raw_data_cy = json.load(f)
+            fetched_at = datetime.fromtimestamp(path.stat().st_mtime).strftime('%Y-%m-%d_%H%M%S')
+            rows.extend(flatten_json(raw_data_cy, "current", current_wy, fetched_at))
+    return rows
+
+def write_to_duckdb(rows, db_path):
+    df = pd.DataFrame(rows)
+    con = duckdb.connect(str(db_path))
+    con.execute("""
+    CREATE OR REPLACE TABLE raw_snotel_readings AS SELECT * FROM df
+    """)
+    con.close()
+    return df
 
 def fetch_and_save(triplet, wy, begin, end, path):
     exceptions_log = []
@@ -220,6 +266,11 @@ def main():
     else:
         save_json(log_data_cy, LOG_DIR_CY, "current_snotel", RUN_TIME)
         report_coverage(expected_files_cy, backfill_coverage_cy, missing_file_cy, below_100_cy)
+
+    # Write dataframe
+    rows = load_rows(stations, water_years, wy_ytd)
+    if not DRY_RUN:
+        write_to_duckdb(rows, DB_PATH)
 
 if __name__ == "__main__":
     main()
