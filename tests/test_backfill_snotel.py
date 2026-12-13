@@ -1,4 +1,4 @@
-from backfill_snotel import create_water_year, build_wy, days_in_wy, check_file_coverage
+from backfill_snotel import create_water_year, build_wy, days_in_wy, check_file_coverage, date_diff, build_ytd_wy
 from datetime import date
 import json
 
@@ -27,6 +27,26 @@ def test_days_in_wy():
     assert non_leap_year == 365
     assert leap_year == 366
     assert century_non_leap == 365
+
+def test_date_diff():
+    begin_1 = date(2026, 10, 5)
+    end_1 = date(2026, 10, 20)
+    test_diff = date_diff(begin_1, end_1)
+    assert test_diff == 16
+
+def test_build_ytd_wy():
+    current_day_pre_oct_1 = date(2026, 9, 30)
+    current_day_pre_oct_2 = date(2026, 9, 29)
+    current_day_post_oct_1 = date(2026, 12, 30)
+    current_day_post_oct_2 = date(2027, 1, 1)
+    wy1, _, _ = build_ytd_wy(current_day_pre_oct_1)
+    wy2, _, _ = build_ytd_wy(current_day_pre_oct_2)
+    wy3, _, _ = build_ytd_wy(current_day_post_oct_1)
+    wy4, _, _ = build_ytd_wy(current_day_post_oct_2)
+    assert wy1 == 2026
+    assert wy2 == 2026
+    assert wy3 == 2027
+    assert wy4 == 2027
 
 
 def test_check_file_coverage(tmp_path):
