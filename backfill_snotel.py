@@ -272,15 +272,5 @@ def main():
     if not DRY_RUN:
         write_to_duckdb(rows, DB_PATH)
 
-    con = duckdb.connect("data/avalanche.duckdb")
-    con.sql("""
-        SELECT station, COUNT(*) AS n, COUNT(*) - COUNT(reading) AS nulls
-        FROM snotel_readings
-        WHERE source = 'current'
-        GROUP BY station, source
-        ORDER BY n DESC
-    """).show()
-    con.close()
-
 if __name__ == "__main__":
     main()
