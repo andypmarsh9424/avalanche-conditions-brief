@@ -218,7 +218,7 @@ def main():
     if DRY_RUN:
         print(log_data_cy)
     else:
-        save_json(log_data_cy, LOG_DIR_CY, "backfill_snotel", RUN_TIME)
+        save_json(log_data_cy, LOG_DIR_CY, "current_snotel", RUN_TIME)
         report_coverage(expected_files_cy, backfill_coverage_cy, missing_file_cy, below_100_cy)
 
 if __name__ == "__main__":
