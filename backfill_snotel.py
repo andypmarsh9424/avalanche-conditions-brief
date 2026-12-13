@@ -13,7 +13,7 @@ from ingest_snotel import fetch_snotel, save_json
 import duckdb
 import pandas as pd
 
-DRY_RUN = True
+DRY_RUN = False
 BACKFILL_DIR = Path("data/raw/snotel/backfill")
 LAST_COMPLETE_WY = 2026
 LOOK_BACK_YEARS = 10
@@ -158,7 +158,9 @@ def load_rows(stations, water_years, current_wy):
 def write_to_duckdb(rows, db_path):
     df = pd.DataFrame(rows)
     con = duckdb.connect(str(db_path))
-    con.execute("CREATE OR REPLACE TABLE snotel_readings AS SELECT * FROM df")
+    con.execute("""
+    CREATE OR REPLACE TABLE raw_snotel_readings AS SELECT * FROM df
+    """)
     con.close()
     return df
 
@@ -267,7 +269,8 @@ def main():
 
     # Write dataframe
     rows = load_rows(stations, water_years, wy_ytd)
-    write_to_duckdb(rows, DB_PATH)
+    if not DRY_RUN:
+        write_to_duckdb(rows, DB_PATH)
 
     con = duckdb.connect("data/avalanche.duckdb")
     con.sql("""
